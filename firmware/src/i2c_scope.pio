@@ -1,0 +1,11 @@
+; Reference source for the engine encoded in i2c_scope.c.
+; At 4 MHz each command takes delay + 5 cycles, including OUT EXEC's
+; extra execution cycle. DMA supplies the complete address transaction.
+.program i2c_scope
+.wrap_target
+    pull block
+    out exec, 16
+    out y, 16
+delay:
+    jmp y-- delay
+.wrap

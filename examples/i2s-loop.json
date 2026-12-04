@@ -1,0 +1,31 @@
+{
+  "protocol": "i2s",
+  "config": {
+    "sample_rate": 48000,
+    "bits": 16
+  },
+  "data": "0000ffff",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "step"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ],
+  "counter": {
+    "offset": 0,
+    "width": 2,
+    "order": "be",
+    "step": 1
+  }
+}

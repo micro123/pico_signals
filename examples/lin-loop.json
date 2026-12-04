@@ -1,0 +1,31 @@
+{
+  "protocol": "lin",
+  "config": {
+    "baud": 19200,
+    "enhanced_checksum": true
+  },
+  "data": "1210203040",
+  "counter": {
+    "offset": 1,
+    "width": 1,
+    "order": "be",
+    "step": 1
+  },
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "step"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

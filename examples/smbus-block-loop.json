@@ -1,0 +1,25 @@
+{
+  "protocol": "smbus",
+  "config": {
+    "hz": 5000,
+    "address": 80,
+    "transaction": "block",
+    "internal_pullups": true,
+    "ignore_ack": true
+  },
+  "data": "10040055aaff",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

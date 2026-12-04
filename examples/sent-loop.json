@@ -1,0 +1,40 @@
+{
+  "protocol": "sent",
+  "config": {
+    "tick_us": 3,
+    "pause_ticks": 100
+  },
+  "data": "00000807040807",
+  "counter": {
+    "offset": 1,
+    "width": 1,
+    "order": "le",
+    "step": 1
+  },
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "step"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 15
+    },
+    {
+      "op": "data",
+      "hex": "00000807040807"
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

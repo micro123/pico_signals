@@ -1,0 +1,22 @@
+{
+  "protocol": "encoder",
+  "config": {
+    "hz": 1000,
+    "direction": 0
+  },
+  "data": "6400000019000000",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

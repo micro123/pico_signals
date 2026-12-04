@@ -1,0 +1,34 @@
+{
+  "protocol": "smbus",
+  "config": {
+    "hz": 5000,
+    "address": 80,
+    "transaction": "word",
+    "internal_pullups": true,
+    "ignore_ack": true
+  },
+  "data": "100010",
+  "counter": {
+    "offset": 1,
+    "width": 2,
+    "order": "le",
+    "step": 1
+  },
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "step"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

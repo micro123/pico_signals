@@ -1,0 +1,22 @@
+{
+  "protocol": "hdlc",
+  "config": {
+    "bitrate": 100000,
+    "encoding": "nrzi"
+  },
+  "data": "ff0300210055aaff",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

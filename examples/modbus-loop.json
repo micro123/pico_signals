@@ -1,0 +1,30 @@
+{
+  "protocol": "modbus",
+  "config": {
+    "baud": 19200
+  },
+  "data": "010600010000",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "step"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ],
+  "counter": {
+    "offset": 4,
+    "width": 2,
+    "order": "be",
+    "step": 1
+  }
+}

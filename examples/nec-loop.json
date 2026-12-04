@@ -1,0 +1,31 @@
+{
+  "protocol": "nec",
+  "config": {
+    "carrier_hz": 38000,
+    "modulated": true
+  },
+  "data": "1020",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "step"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ],
+  "counter": {
+    "offset": 1,
+    "width": 1,
+    "order": "le",
+    "step": 1
+  }
+}

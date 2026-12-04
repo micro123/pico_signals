@@ -1,0 +1,32 @@
+{
+  "protocol": "microwire",
+  "config": {
+    "hz": 100000,
+    "address_bits": 6,
+    "word_bits": 16
+  },
+  "data": "0100011234",
+  "counter": {
+    "offset": 3,
+    "width": 2,
+    "order": "be",
+    "step": 1
+  },
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "step"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

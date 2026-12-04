@@ -1,0 +1,7 @@
+/build*/
+/build.log
+/build-ota.log
+/.cache/
+/local/
+__pycache__/
+/.venv/

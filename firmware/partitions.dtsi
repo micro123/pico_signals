@@ -1,0 +1,5 @@
+&flash0 {
+	/delete-node/ partitions;
+};
+
+#include <raspberrypi/partitions_4M_sysbuild.dtsi>

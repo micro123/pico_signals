@@ -1,0 +1,22 @@
+{
+  "protocol": "dshot",
+  "config": {
+    "bitrate": 600000,
+    "telemetry": false
+  },
+  "data": "0000",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "protocol": "uart",
+  "config": {"baud": 115200},
+  "data": "0000aa55",
+  "counter": {"offset": 0, "width": 2, "order": "le", "step": 1},
+  "steps": [
+    {"op": "send"},
+    {"op": "step"},
+    {"op": "wait", "ms": 100},
+    {"op": "jump", "target": 0, "count": 0}
+  ]
+}

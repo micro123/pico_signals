@@ -1,0 +1,26 @@
+{
+  "protocol": "swd",
+  "config": {
+    "hz": 100000,
+    "mode": "reset",
+    "line_reset": true,
+    "internal_pullups": true,
+    "ignore_ack": true,
+    "swj_switch": true
+  },
+  "data": "00",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

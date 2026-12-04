@@ -1,0 +1,22 @@
+{
+  "protocol": "crsf",
+  "config": {
+    "address": 200,
+    "channels": false
+  },
+  "data": "143232640a00010232640a",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

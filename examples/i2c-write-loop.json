@@ -1,0 +1,33 @@
+{
+  "protocol": "i2c-write",
+  "config": {
+    "hz": 5000,
+    "address": 80,
+    "ignore_ack": true,
+    "internal_pullups": true
+  },
+  "data": "0055aaff",
+  "counter": {
+    "offset": 0,
+    "width": 2,
+    "order": "le",
+    "step": 1
+  },
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "step"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

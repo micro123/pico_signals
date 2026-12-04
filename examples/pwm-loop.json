@@ -1,0 +1,22 @@
+{
+  "protocol": "pwm",
+  "config": {
+    "hz": 1000,
+    "duty_permille": 500
+  },
+  "data": "64000000",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

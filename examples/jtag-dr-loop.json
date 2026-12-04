@@ -1,0 +1,23 @@
+{
+  "protocol": "jtag",
+  "config": {
+    "hz": 100000,
+    "mode": "dr",
+    "bits": 32
+  },
+  "data": "78563412",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+#include "partitions.dtsi"
+
+/ {
+	aliases {
+		led0 = &signals_led;
+		signals-pio = &pio1;
+		capture-pio = &pio2;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		signals_led: led_0 {
+			gpios = <&cyw43_gpio 0 GPIO_ACTIVE_HIGH>;
+			label = "Heartbeat";
+		};
+	};
+
+	chosen {
+		zephyr,code-partition = &slot0_partition;
+		zephyr,console = &uart1;
+		zephyr,shell-uart = &signals_cdc;
+	};
+};
+
+&zephyr_udc0 {
+	signals_cdc: signals_cdc {
+		compatible = "zephyr,cdc-acm-uart";
+		label = "Signals control";
+		hw-flow-control;
+		rx-fifo-size = <4096>;
+	};
+};
+
+&pinctrl {
+	signals_spi0_default: signals_spi0_default {
+		group1 {
+			pinmux = <SPI0_SCK_P2>, <SPI0_TX_P3>;
+		};
+		group2 {
+			pinmux = <SPI0_RX_P0>;
+			input-enable;
+		};
+	};
+
+	signals_i2c0_default: signals_i2c0_default {
+		group1 {
+			pinmux = <I2C0_SDA_P0>, <I2C0_SCL_P1>;
+			input-enable;
+		};
+	};
+
+	signals_uart0_default: signals_uart0_default {
+		group1 {
+			pinmux = <UART0_TX_P0>;
+		};
+	};
+
+	signals_uart1_default: signals_uart1_default {
+		group1 {
+			pinmux = <UART1_TX_P8>;
+		};
+		group2 {
+			pinmux = <UART1_RX_P9>;
+			input-enable;
+		};
+	};
+};
+
+&uart0 {
+	status = "disabled";
+	zephyr,deferred-init;
+	current-speed = <115200>;
+	pinctrl-0 = <&signals_uart0_default>;
+	pinctrl-names = "default";
+};
+
+&uart1 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&signals_uart1_default>;
+	pinctrl-names = "default";
+};
+
+&spi0 {
+	status = "disabled";
+	zephyr,deferred-init;
+	cs-gpios = <&gpio0 1 GPIO_ACTIVE_LOW>;
+	pinctrl-0 = <&signals_spi0_default>;
+	pinctrl-names = "default";
+};
+
+&i2c0 {
+	status = "okay";
+	zephyr,deferred-init;
+	zephyr,transfer-timeout-ms = <100>;
+	pinctrl-0 = <&signals_i2c0_default>;
+	pinctrl-names = "default";
+};
+
+&i2c1 {
+	status = "disabled";
+};
+
+&pio1 {
+	status = "okay";
+};
+
+&pio2 {
+	status = "okay";
+};
+
+&dma {
+	status = "okay";
+};

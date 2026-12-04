@@ -1,0 +1,39 @@
+{
+  "protocol": "sbus",
+  "config": {
+    "inverted": true
+  },
+  "data": "e003e003e003e003e003e003e003e003e003e003e003e003e003e003e003e00300",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "step"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 1023
+    },
+    {
+      "op": "data",
+      "hex": "e003e003e003e003e003e003e003e003e003e003e003e003e003e003e003e00300"
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ],
+  "counter": {
+    "offset": 0,
+    "width": 2,
+    "order": "le",
+    "step": 1
+  }
+}

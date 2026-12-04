@@ -1,0 +1,30 @@
+{
+  "protocol": "ws2812",
+  "config": {
+    "reset_us": 300
+  },
+  "data": "100000001000000010",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "step"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ],
+  "counter": {
+    "offset": 0,
+    "width": 1,
+    "order": "le",
+    "step": 1
+  }
+}

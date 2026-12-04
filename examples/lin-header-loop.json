@@ -1,0 +1,22 @@
+{
+  "protocol": "lin",
+  "config": {
+    "baud": 19200,
+    "enhanced_checksum": true
+  },
+  "data": "12",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

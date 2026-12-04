@@ -1,0 +1,22 @@
+{
+  "protocol": "rc5",
+  "config": {
+    "carrier_hz": 36000,
+    "modulated": true
+  },
+  "data": "3000",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

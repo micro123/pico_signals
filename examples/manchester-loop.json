@@ -1,0 +1,31 @@
+{
+  "protocol": "manchester",
+  "config": {
+    "bitrate": 10000,
+    "polarity": 0
+  },
+  "data": "0055aaff",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "step"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ],
+  "counter": {
+    "offset": 0,
+    "width": 2,
+    "order": "be",
+    "step": 1
+  }
+}

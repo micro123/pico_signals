@@ -1,0 +1,32 @@
+{
+  "protocol": "can",
+  "config": {
+    "bitrate": 500000,
+    "extended": true,
+    "ignore_ack": true
+  },
+  "data": "18ff12340055aaff",
+  "counter": {
+    "offset": 4,
+    "width": 2,
+    "order": "be",
+    "step": 1
+  },
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "step"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

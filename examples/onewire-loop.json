@@ -1,0 +1,32 @@
+{
+  "protocol": "onewire",
+  "config": {
+    "reset": true,
+    "ignore_presence": true,
+    "internal_pullups": true
+  },
+  "data": "cc4e001020",
+  "counter": {
+    "offset": 2,
+    "width": 1,
+    "order": "le",
+    "step": 1
+  },
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "step"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}

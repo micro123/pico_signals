@@ -1,0 +1,23 @@
+{
+  "protocol": "jtag",
+  "config": {
+    "hz": 100000,
+    "mode": "ir",
+    "bits": 4
+  },
+  "data": "0a",
+  "steps": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "wait",
+      "ms": 100
+    },
+    {
+      "op": "jump",
+      "target": 0,
+      "count": 0
+    }
+  ]
+}
