@@ -44,6 +44,7 @@ static int cmd_info(const struct shell *shell, size_t argc, char **argv)
 	shell_print(shell, "features=capture,info,status,heartbeat,reboot,bootsel,ota,mode,uart,spi,i2c,counter,standalone,program,wave,modbus frame_max=256 program_max=64");
 	shell_print(shell, "wave_protocols=pwm,stepdir,encoder,i2s,manchester,dmanchester,nec,rc5,ws2812,i2c-write,onewire,can,lin,dmx,dshot,sent,ps2,microwire,smbus,sbus,crsf,hdlc,jtag,swd");
 	shell_print(shell, "program_instruction_delay_us=0 wave_buffers=2 wave_completion=pio-irq wave_prefetch=1");
+	shell_print(shell, "wave_chain_protocols=i2c-write wave_chain_stop=drain-queued-batch wave_batch_max=16 wave_batch_target_us=16000");
 	shell_print(shell, "capture_channels=8 capture_pins=GP10-GP17 capture_max=65536 capture_rate_min=1000 capture_rate_max=10000000 capture_rates=1000,2000,5000,10000,20000,50000,100000,200000,500000,1000000,2000000,5000000,10000000 capture_smp_group=21315 capture_ring_bytes=131072 capture_block=2048 capture_stream_rates=1000,2000,5000,10000,20000 capture_policy=overwrite capture_pretrigger=10,50 capture_pretrigger_max=1000000");
 	shell_print(shell, "upgrade=mcuboot-smp usb=shell ota=udp port=1337");
 	return 0;

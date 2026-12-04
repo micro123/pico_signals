@@ -214,6 +214,57 @@ class WaveTests(unittest.TestCase):
         a=bytes.fromhex('010600010000');b=bytes.fromhex('010600010001')
         self.assertNotEqual(self.lib.modbus_crc(a,len(a)),self.lib.modbus_crc(b,len(b)))
 
+    def test_chain_footer_preserves_body_idle_and_nonblocking_boundary(self):
+        self.lib.wave_chain_footer.argtypes=[ctypes.POINTER(Buffer),ctypes.c_uint]
+        for rate in (2000,50000,100000):
+            for size in (1,4,256):
+                if rate==2000 and size==256:continue # finite waveform duration limit
+                raw=bytes((i&255 for i in range(size)))
+                original=Buffer();config=Config(9,rate,0x150)
+                self.assertEqual(self.lib.wave_build(ctypes.byref(config),raw,len(raw),0,ctypes.byref(original)),0)
+                body=list(original.words[:original.count-1])
+                cycles=original.cycles
+                for slot in (0,1):
+                    self.lib.wave_chain_footer(ctypes.byref(original),slot)
+                    self.assertEqual(list(original.words[:original.count-1]),body)
+                    self.assertEqual(original.words[original.count-1],0xc000|slot)
+                    self.assertEqual(original.cycles,cycles)
+                    # Immediately before the IRQ: marker low, open-drain pads
+                    # released by the I2C STOP. No GPIO edge is added by IRQ.
+                    self.assertEqual(body[-1]&15,0) # latches stay low, marker low
+                    self.assertEqual(next(w&15 for w in reversed(body) if w&0x80),8)
+                    self.assertEqual(body[-1]>>16,59) # 64 PIO clocks of idle
+
+    def test_i2c_batch_matches_complete_frames_and_counter_sequence(self):
+        class Counter(ctypes.Structure):
+            _fields_=[('offset',ctypes.c_uint8),('width',ctypes.c_uint8),
+                      ('big_endian',ctypes.c_bool),('step',ctypes.c_int32)]
+        self.lib.wave_i2c_batch_limit.argtypes=[ctypes.POINTER(Config),ctypes.c_size_t]
+        self.lib.wave_build_i2c_batch.argtypes=[ctypes.POINTER(Config),ctypes.c_void_p,ctypes.c_size_t,
+                                               ctypes.c_uint,ctypes.POINTER(Buffer),ctypes.c_uint,ctypes.c_void_p]
+        for rate,size in ((2000,1),(50000,4),(100000,1),(100000,256)):
+            config=Config(9,rate,0x150);limit=self.lib.wave_i2c_batch_limit(ctypes.byref(config),size)
+            self.assertTrue(1<=limit<=16)
+            for step,big in ((1,False),(-1,True)):
+                width=min(size,2);counter=Counter(0,width,big,step)
+                raw=bytes([255]*width+[0xaa]*(size-width));batch=Buffer()
+                self.assertEqual(self.lib.wave_build_i2c_batch(ctypes.byref(config),raw,size,0,
+                    ctypes.byref(batch),limit,ctypes.byref(counter)),0)
+                expected=[];data=raw;cycles=0
+                for n in range(limit):
+                    frame=Buffer()
+                    self.assertEqual(self.lib.wave_build(ctypes.byref(config),data,size,0,ctypes.byref(frame)),0)
+                    expected.extend(frame.words[:frame.count-1])
+                    expected.append(0xa042 if n+1<limit else 0xc020)
+                    cycles+=frame.cycles+(5 if n+1<limit else 0)
+                    value=(int.from_bytes(data[:width],'big' if big else 'little')+step)&((1<<(width*8))-1)
+                    data=value.to_bytes(width,'big' if big else 'little')+data[width:]
+                self.assertEqual(list(batch.words[:batch.count]),expected)
+                self.assertEqual(batch.cycles,cycles)
+                self.assertLessEqual(batch.count,20000)
+        self.assertEqual(self.lib.wave_build_i2c_batch(ctypes.byref(config),raw,size,0,
+            ctypes.byref(batch),limit+1,None),-errno.EINVAL)
+
     def test_i2c_write_complete_bytes_ack_release_and_stop(self):
         raw=bytes.fromhex('0055aaff')
         for rate in [2000,5000,100000]:

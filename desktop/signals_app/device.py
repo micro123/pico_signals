@@ -57,6 +57,8 @@ class Device:
         state = parse_status(self.shell('signals status', 'output=', quiet=True))
         # Existing firmware exposes the live payload via program/counter status.
         # After STEP this is the next payload, not a capture of the last wire frame.
+        # Chained batches commit the cursor at batch completion; hardware may
+        # already be sending later prepared frames while status shows this cursor.
         state.update(parse_status(self.shell('signals program status', 'next_data=', quiet=True)))
         state.setdefault('next_data','')
         return state
@@ -156,7 +158,7 @@ class DemoDevice:
                       'error':'0', 'heartbeat_ticks':'0', 'wifi_ipv4':'none', 'standalone':'off', 'next_data':''}
     def open(self, port):
         self.log('模拟设备已连接；所有操作仅在本机演示。')
-        return {'version':'模拟 0.14.0'}, self.status()
+        return {'version':'模拟 0.15.0'}, self.status()
     def close(self):
         if self.stream and not self.stream.done:self.stream.close('disconnected')
     def status(self):

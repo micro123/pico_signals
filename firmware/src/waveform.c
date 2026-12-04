@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "waveform.h"
+#include "program.h"
 
 static const char *const names[] = {
 	"pwm", "stepdir", "encoder", "i2s", "manchester", "dmanchester", "nec", "rc5", "ws2812",
@@ -316,6 +317,11 @@ static void level(struct wave_buffer *b, uint32_t pins, uint32_t ticks)
 	timed(b, 0xe000U | pins, ticks);
 }
 
+void wave_chain_footer(struct wave_buffer *buffer, unsigned int slot)
+{
+	buffer->words[buffer->count - 1] = 0xc000U | (slot & 1U); /* IRQ SET, not WAIT */
+}
+
 /* Output latches stay zero on open-drain pins. A one releases the pad;
  * only GP3 remains a push-pull output, with its latch controlled by level(). */
 static void open_drain(struct wave_buffer *b, uint32_t mask, uint32_t highs, uint32_t ticks)
@@ -367,6 +373,41 @@ static void i2c_write(struct wave_buffer *b, uint32_t period, uint8_t address,
 	open_drain(b, 3, 0, low - low / 2);
 	open_drain(b, 3, 2, high);
 	open_drain(b, 3, 3, period); /* STOP and bus-free. */
+}
+
+unsigned int wave_i2c_batch_limit(const struct wave_config *c, size_t size)
+{
+	if (c->kind != WAVE_I2C_WRITE) { return 1; }
+	uint32_t period = (WAVE_CLOCK_HZ + c->rate / 2) / c->rate;
+	uint64_t cycles = ((size + 1) * 9 + 3) * period + period / 2 + 128;
+	unsigned int time_limit = (16000ULL * 64) / cycles;
+	unsigned int word_limit = WAVE_WORD_MAX / ((size + 1) * 19 + 9);
+	unsigned int count = time_limit < word_limit ? time_limit : word_limit;
+	return count < 1 ? 1 : count > 16 ? 16 : count;
+}
+
+int wave_build_i2c_batch(const struct wave_config *c, const uint8_t *data, size_t size,
+	unsigned int sm, struct wave_buffer *b, unsigned int frames, const struct program_counter *counter)
+{
+	if (c->kind != WAVE_I2C_WRITE || !frames || frames > wave_i2c_batch_limit(c, size)) { return -EINVAL; }
+	int error = wave_data_check(c, data, size);
+	if (error) { return error; }
+	uint8_t payload[256];
+	memcpy(payload, data, size);
+	b->count = 0; b->cycles = 0; b->error = 0;
+	uint32_t period = (WAVE_CLOCK_HZ + c->rate / 2) / c->rate;
+	for (unsigned int n = 0; n < frames; n++) {
+		level(b, 8, 64);
+		i2c_write(b, period, c->option & 127, payload, size, false);
+		level(b, 0, 64);
+		if (n + 1 < frames) {
+			/* Replace the usual frame IRQ with an equal-length no-op. */
+			timed(b, 0xa042, WAVE_MIN_TICKS); /* MOV Y,Y */
+			if (counter) { program_advance_counter(payload, counter); }
+		}
+	}
+	append(b, 0xc020U | sm, WAVE_MIN_TICKS);
+	return b->error;
 }
 
 static void packed_channels(const uint8_t *data, uint8_t packed[22])

@@ -140,7 +140,7 @@ class Window(QMainWindow):
         split.addWidget(workspace);split.setSizes([185,1000]);split.setCollapsible(0,False)
         self.status_line=QLabel('未连接设备');self.status_line.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred);self.status_line.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         outer.addWidget(self.status_line)
-        self.monitor=QGroupBox('板端发送监视 · 下一帧载荷');monitor=QVBoxLayout(self.monitor);monitor.setContentsMargins(8,12,8,5);monitor.setSpacing(3)
+        self.monitor=QGroupBox('板端发送监视 · 载荷游标');monitor=QVBoxLayout(self.monitor);monitor.setContentsMargins(8,12,8,5);monitor.setSpacing(3)
         self.live_details=QLabel('从 MCU 回读，独立于配置草稿');self.live_details.setWordWrap(True);monitor.addWidget(self.live_details)
         self.live_payload=QPlainTextEdit();self.live_payload.setReadOnly(True);self.live_payload.setMaximumHeight(65);mono(self.live_payload);monitor.addWidget(self.live_payload);outer.addWidget(self.monitor)
         footer=QHBoxLayout();self.operation=QLabel('就绪');footer.addWidget(self.operation,1)

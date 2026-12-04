@@ -692,3 +692,47 @@ USB 上传 12.07 s、46.1 KiB/s、279 请求、0 重试，重启重连 18.76 s�
 `pipeline-before.log`、`pipeline-hardware.log`、`pipeline-protocols.log`、`pipeline-capture.log`、
 `pipeline-qt.log`；原始回环保存在 `build/capture/pipeline-before.sigcap` 和 `pipeline-after.sigcap`。
 测试前程序保存于忽略目录 `local/pipeline-before.json`，验收后恢复其配置及运行状态。
+
+## 0.15.0 I²C-write 硬件链式发送
+
+I²C-write 分配第二个 DMA，通过 CHAIN_TO 自动连接两个已准备的波形缓冲，帧尾改为不阻塞的
+IRQ SET。其他协议继续使用原单通道 / IRQ WAIT 发送。停止时支持排空已交给硬件的内容，
+正 WAIT 及有限流程末尾断开链。停止状态下 `signals wave chain on|off` 可切换，DMA 不足回退到原路径。
+状态新增链式开关、第二 DMA、链接和欠载累计计数；不及时供数会报错，不重发旧缓冲。
+
+实机首轮发现状态查询持有 state_lock 向 USB 输出，能阻塞下一帧准备。改为先在锁内格式化到
+独立文本缓冲，再释放发送锁输出；载荷也先拷贝再输出。发送线程优先级由 7 调整为 2。
+修正后的逐帧链式试验镜像在 50 kHz / 4 字节配置下，同版本 chain off 的 START 重复间隔
+中位 1080 µs（1059～1143），chain on 为 972 µs（972～973），后者记录 68 个 START。
+GP0 → GP10、1 MS/s 回环数据解出 67 个连续 LE +1 值，地址 0x50 和 AA FF 尾字节正确。
+1 / 2 / 3 / 10 / 101 帧、两个计数方向、DATA、正 WAIT、重复停止、2 kHz 和 100 kHz、
+256 字节帧检查通过，见 `build/chain-hardware-final.log`。
+
+但逐帧版本在 20 kS/s 环形采集、频繁状态查询并行时仍出现欠载，不能作为并行稳定性通过：
+一次主机覆盖缺口由测试错误当作故障，后续分开统计后又观察到真正的输出欠载 -32，见
+`build/chain-soak.log`、`build/chain-soak-final.log`。
+
+因此最终实现为简单 SEND → [STEP] → JUMP 0 循环及无间隔普通 loop 批量预构建，
+每批最多 16 帧、目标时长约 16 ms；单帧较长时仅一帧。有限 JUMP 剩余次数限制批次长度，
+批内每帧仍保留各自的 START / STOP、自增载荷和帧标记。复杂 DATA / 嵌套流程保持逐帧方式。
+波形缓冲总大小不变。实时状态按批次完成提交，GUI 监视标签改为“载荷游标”，
+不声称它是当前线上字节的快照。停止需要排空当前批和已排队后继批；当前配置两批理论合计约 31.1 ms。
+
+最终构建：FLASH 573756 / 843626 B（68.01%），RAM 481912 / 532480 B（90.50%），
+128 KiB 采集环形缓冲保留。101 项单元测试通过，包括实际 C 批量波形与逐帧命令流对比、
+进位 / 借位、批内空闲和非阻塞帧尾；compileall、git diff --check 通过。
+签名 bin / hex 均通过 MCUboot imgtool 校验，摘要
+`1aaf0c987ca126dac306794c9d5fc553426259586b60a6cdd86b7d5e7d92392b`。
+USB 上传 12.17 s、46.0 KiB/s、281 请求、0 重试，重启重连 18.80 s，镜像已确认。
+发布文件在 `build/releases/0.15.0/`，含 SHA256SUMS。
+
+截至本记录，最终批量版本的设备验收调用被自动审批拒绝，理由是当前执行策略不允许提升设备访问权限；
+不能将前述逐帧版本结果扩大为最终批量版本的实机验收结论。
+待权限恢复后运行 `tools/check_chain.py verify`、`tools/check_chain.py soak` 及协议回归，
+再从 `local/chain-before.json` 恢复原程序 / 运行状态并连接 GUI。
+最终批量镜像已在线启动，但原输出配置因重启已清空，尚未执行最后恢复操作。
+用户确认继续后再次请求设备访问，仍被自动审批以禁止提权为由拒绝；测试进程未启动。
+本地重新执行 101 项测试全部通过，记录为 `build/chain-host-tests-continued.log`。
+最终界面离线回读回归通过，覆盖 29 种协议、当前载荷、跨协议草稿保留、失败保留编辑内容、
+JSON 导出和紧凑 / 深色界面，记录为 `build/chain-qt-readback-continued.log`。
+发布文件 SHA256SUMS 再校验通过；GUI 已重新打开并保持未连接，未恢复或更改板端输出。

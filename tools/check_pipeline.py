@@ -64,7 +64,7 @@ def main():
             return
         saved=json.loads(SAVED.read_text())
         if args.action in ('verify','protocols'):
-            assert info['version'].startswith('0.14.0'),info
+            assert tuple(int(v) for v in info['version'].split('.')[:2])>=(0,14),info
             try:
                 if args.action=='protocols':
                     from signals_app.model import WAVE_PROTOCOLS,default_document

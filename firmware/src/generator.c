@@ -13,6 +13,7 @@
 #include <zephyr/mgmt/mcumgr/grp/img_mgmt/img_mgmt_callbacks.h>
 #include <zephyr/mgmt/mcumgr/mgmt/mgmt.h>
 #include <zephyr/sys/util.h>
+#include <zephyr/sys/printk.h>
 #include <hardware/gpio.h>
 
 #include "generator.h"
@@ -38,6 +39,8 @@ static bool capture_active;
 static const char *const mode_names[] = {"none", "uart", "spi", "i2c", "wave", "modbus"};
 
 K_MUTEX_DEFINE(state_lock);
+K_MUTEX_DEFINE(status_output_lock);
+static char status_text[2048];
 K_SEM_DEFINE(start_signal, 0, 1);
 K_SEM_DEFINE(stopped, 0, 1);
 K_SEM_DEFINE(delay_wake, 0, 1);
@@ -166,29 +169,52 @@ static bool control_connected(void)
 
 struct wave_prefetch {
 	bool ready;
-	unsigned int slot;
+	unsigned int slot, frames;
 	size_t size;
 	uint8_t data[FRAME_MAX];
 };
 
-static int transmit_wave(struct wave_prefetch *next)
+static int transmit_wave(struct wave_prefetch *next, uint32_t *sent)
 {
 	bool reuse = next->ready && next->size == frame_size && !memcmp(next->data, frame, frame_size);
 	unsigned int slot = reuse ? next->slot : 0;
+	k_mutex_lock(&state_lock, K_FOREVER);
+	const struct program_counter counter = {counter_offset, counter_width, counter_big_endian, counter_step};
+	bool scripted = flow_state == FLOW_RUNNING;
+	bool simple = scripted && (flow.size == 2 || flow.size == 3) && flow.pc == 1 &&
+		flow.instructions[0].op == PROGRAM_SEND &&
+		flow.instructions[flow.size - 1].op == PROGRAM_JUMP && !flow.instructions[flow.size - 1].argument &&
+		(flow.size == 2 || flow.instructions[1].op == PROGRAM_STEP);
+	bool batch = wave_pio_chained() && wave_config.kind == WAVE_I2C_WRITE &&
+		(simple || (!scripted && loop && !gap_ms));
+	bool advance = counter_enabled && (!scripted || (simple && flow.size == 3));
+	unsigned int available = simple && flow.instructions[flow.size - 1].count ?
+		flow.remaining[flow.size - 1] + 1 : UINT32_MAX;
+	unsigned int limit = batch ? wave_i2c_batch_limit(&wave_config, frame_size) : 1;
+	unsigned int frames = reuse ? next->frames : MIN(limit, available);
+	k_mutex_unlock(&state_lock);
 	next->ready = false;
-	int error = reuse ? 0 : wave_pio_prepare(slot, frame, frame_size);
+	int error = reuse ? 0 : wave_pio_prepare_batch(slot, frame, frame_size, frames, advance ? &counter : NULL);
 	if (error) { return error; }
 	error = wave_pio_start(slot);
 	if (error) { return error; }
 
-	/* PIO/DMA now own slot. Preview with a private cursor and payload; live
-	 * STEP/DATA/JUMP only execute after this SEND has actually succeeded. */
+	/* Preview only. Actual PC/counter commits follow completed wire output.
+	 * Simple loops pack up to 16 ms/16 frames into each existing buffer so
+	 * cooperative network/USB tasks cannot exhaust a one-frame lookahead. */
 	k_mutex_lock(&state_lock, K_FOREVER);
 	if (reuse) { wave_prefetch_hits++; }
-	const struct program_counter counter = {counter_offset, counter_width, counter_big_endian, counter_step};
 	bool prepare = false;
+	next->frames = 1;
 	if (!stop_requested) {
-		if (flow_state == FLOW_RUNNING) {
+		if (batch) {
+			prepare = available > frames;
+			memcpy(next->data, frame, frame_size);
+			if (advance) {
+				for (unsigned int n = 0; n < frames; n++) { program_advance_counter(next->data, &counter); }
+			}
+			next->frames = MIN(limit, available - frames);
+		} else if (scripted) {
 			prepare = program_preview_send(&flow, frame, frame_size,
 				counter_enabled ? &counter : NULL, next->data);
 		} else if (loop && !gap_ms) {
@@ -199,20 +225,36 @@ static int transmit_wave(struct wave_prefetch *next)
 	}
 	next->size = frame_size;
 	k_mutex_unlock(&state_lock);
-	if (prepare && !wave_pio_prepare(slot ^ 1U, next->data, next->size)) {
+	if (prepare && !wave_pio_prepare_batch(slot ^ 1U, next->data, next->size,
+			next->frames, advance ? &counter : NULL)) {
 		next->slot = slot ^ 1U;
-		next->ready = true;
+		next->ready = wave_pio_queue(next->slot) == 0;
 		k_mutex_lock(&state_lock, K_FOREVER);
 		wave_prefetch_ready++;
 		k_mutex_unlock(&state_lock);
 	}
-	return wave_pio_finish();
+	error = wave_pio_finish();
+	if (!error) {
+		k_mutex_lock(&state_lock, K_FOREVER);
+		for (unsigned int n = 1; n < frames; n++) {
+			if (scripted) {
+				const struct program_instruction *instruction;
+				do {
+					instruction = program_next(&flow);
+					if (instruction->op == PROGRAM_STEP) { counter_advance(); }
+				} while (instruction->op != PROGRAM_SEND);
+			} else if (counter_enabled) { counter_advance(); }
+		}
+		*sent = frames;
+		k_mutex_unlock(&state_lock);
+	}
+	return error;
 }
 
-static int transmit_frame(enum protocol_mode current, uint8_t *rx, struct wave_prefetch *next)
+static int transmit_frame(enum protocol_mode current, uint8_t *rx, struct wave_prefetch *next, uint32_t *sent)
 {
 	if (current == MODE_WAVE) {
-		return transmit_wave(next);
+		return transmit_wave(next, sent);
 	}
 	if (current == MODE_MODBUS) {
 		int count = modbus_frame(frame, frame_size, modbus_packet);
@@ -245,7 +287,11 @@ static void sender(void *a, void *b, void *c)
 		unsigned int no_io = 0;
 		while (true) {
 			k_mutex_lock(&state_lock, K_FOREVER);
-			if (stop_requested || (!standalone && !control_connected())) {
+			if (!standalone && !control_connected()) { stop_requested = true; }
+			/* A chained successor may already be on the wire. Drain the one
+			 * published frame and execute its intervening control instructions;
+			 * stop_requested prevents publishing any further successor. */
+			if (stop_requested && !wave_pio_pending()) {
 				running = false;
 				if (flow_state == FLOW_RUNNING) {
 					flow_state = FLOW_STOPPED;
@@ -281,7 +327,8 @@ static void sender(void *a, void *b, void *c)
 				attempts++;
 			}
 			k_mutex_unlock(&state_lock);
-			int error = transfer ? transmit_frame(current, rx, &next) : 0;
+			uint32_t sent = 1;
+			int error = transfer ? transmit_frame(current, rx, &next, &sent) : 0;
 
 			k_mutex_lock(&state_lock, K_FOREVER);
 			if (transfer && current == MODE_I2C && scope_enabled) {
@@ -305,8 +352,9 @@ static void sender(void *a, void *b, void *c)
 					flow_state = FLOW_ERROR;
 				}
 			} else if (transfer) {
-				frames_sent++;
-				bytes_sent += frame_size;
+				frames_sent += sent;
+				attempts += sent - 1;
+				bytes_sent += frame_size * sent;
 				if (current == MODE_SPI) {
 					memcpy(last_rx, rx, frame_size);
 					last_rx_size = frame_size;
@@ -340,7 +388,7 @@ static void sender(void *a, void *b, void *c)
 	}
 }
 
-K_THREAD_DEFINE(sender_thread, 3072, sender, NULL, NULL, NULL, 7, 0, 0);
+K_THREAD_DEFINE(sender_thread, 3072, sender, NULL, NULL, NULL, 2, 0, 0);
 
 /* Share only the flash/reboot gate. Output and capture may run concurrently. */
 int generator_capture_begin(void)
@@ -374,56 +422,70 @@ int generator_stop(void)
 
 void generator_status(const struct shell *shell)
 {
+	/* Format under state_lock, then release it before USB backpressure.
+	 * The second mutex owns only the shared text buffer, never the sender. */
+	k_mutex_lock(&status_output_lock, K_FOREVER);
+	size_t used = 0;
+#define STATUS(fmt, ...) do { \
+	size_t space = sizeof(status_text) - used; \
+	if (space > 1) { \
+		int count = snprintk(status_text + used, space, fmt "\n", ##__VA_ARGS__); \
+		used += MIN((size_t)MAX(count, 0), space - 1); \
+	} \
+} while (0)
 	k_mutex_lock(&state_lock, K_FOREVER);
 	const char *state = updating ? "updating" : running ? "running" :
 			    configured ? "configured" : "idle";
 
-	shell_print(shell, "output=%s mode=%s frame_bytes=%u frames_sent=%u bytes_sent=%llu error=%d",
+	STATUS("output=%s mode=%s frame_bytes=%u frames_sent=%u bytes_sent=%llu error=%d",
 		    state, mode_names[mode], (unsigned int)frame_size,
 		    frames_sent, (unsigned long long)bytes_sent, last_error);
-	shell_print(shell, "attempts=%u loop=%u gap_ms=%u", attempts, (unsigned int)loop, gap_ms);
-	shell_print(shell, "standalone=%s", standalone ? "on" : "off");
-	shell_print(shell, "program=%s program_steps=%u program_pc=%u program_executed=%llu",
+	STATUS("attempts=%u loop=%u gap_ms=%u", attempts, (unsigned int)loop, gap_ms);
+	STATUS("standalone=%s", standalone ? "on" : "off");
+	STATUS("program=%s program_steps=%u program_pc=%u program_executed=%llu",
 		    flow_state_names[flow_state], (unsigned int)flow.size,
 		    (unsigned int)flow.pc, (unsigned long long)flow.executed);
 	if (counter_enabled) {
-		shell_print(shell, "counter=on offset=%u width=%u order=%s step=%ld next=0x%08x",
+		STATUS("counter=on offset=%u width=%u order=%s step=%ld next=0x%08x",
 			    counter_offset, counter_width, counter_big_endian ? "be" : "le",
 			    (long)counter_step, counter_value());
 	} else {
-		shell_print(shell, "counter=off");
+		STATUS("counter=off");
 	}
 	if (configured && mode == MODE_UART) {
 		char parity = config.parity == UART_CFG_PARITY_NONE ? 'N' :
 			      config.parity == UART_CFG_PARITY_EVEN ? 'E' : 'O';
 
-		shell_print(shell, "baud=%u bits=%u parity=%c stop=%u loop=%u gap_ms=%u",
+		STATUS("baud=%u bits=%u parity=%c stop=%u loop=%u gap_ms=%u",
 			    config.baudrate, config.data_bits + 5, parity,
 			    config.stop_bits == UART_CFG_STOP_BITS_2 ? 2U : 1U,
 			    (unsigned int)loop, gap_ms);
 	} else if (configured && mode == MODE_SPI) {
-		shell_print(shell, "hz=%u spi_mode=%u bits=8 order=MSB cs_active=low miso=GP0 cs=GP1 sck=GP2 mosi=GP3 rx_bytes=%u",
+		STATUS("hz=%u spi_mode=%u bits=8 order=MSB cs_active=low miso=GP0 cs=GP1 sck=GP2 mosi=GP3 rx_bytes=%u",
 			    spi_frequency, spi_mode,
 			    (unsigned int)last_rx_size);
 	} else if (configured && mode == MODE_I2C) {
-		shell_print(shell, "hz=%u address=0x%02x address_bits=7 sda=GP0 scl=GP1 ack=required",
+		STATUS("hz=%u address=0x%02x address_bits=7 sda=GP0 scl=GP1 ack=required",
 			    i2c_frequency, i2c_address);
-		shell_print(shell, "sda_level=%u scl_level=%u internal_pullups=%s",
+		STATUS("sda_level=%u scl_level=%u internal_pullups=%s",
 			    (unsigned int)gpio_get(0), (unsigned int)gpio_get(1),
 			    gpio_is_pulled_up(0) && gpio_is_pulled_up(1) ? "on" : "off");
-		shell_print(shell, "backend=%s scope_hz=%u scope_nacks=%u scope_acks=%u scope_errors=%u trigger=%s",
+		STATUS("backend=%s scope_hz=%u scope_nacks=%u scope_acks=%u scope_errors=%u trigger=%s",
 			    scope_enabled ? "pio-address-scope" : "hardware-i2c",
 			    scope_enabled ? scope_hz : 0U, scope_nacks, scope_acks, scope_errors,
 			    scope_enabled ? "GP2" : "none");
 		if (scope_enabled) {
-			shell_print(shell, "scope_pio=1 scope_sm=%d scope_dma=%d",
+			STATUS("scope_pio=1 scope_sm=%d scope_dma=%d",
 				    i2c_scope_state_machine(), i2c_scope_dma_channel());
 		}
 	}
 	if (configured && mode == MODE_WAVE) {
-		shell_print(shell, "wave_buffers=2 wave_completion=pio-irq wave_prefetch_ready=%u wave_prefetch_hits=%u",
+		STATUS("wave_chain=%s wave_dma2=%d wave_chain_links=%u wave_chain_underruns=%u",
+			    wave_pio_chained() ? "on" : "off", wave_pio_dma2(),
+			    wave_pio_links(), wave_pio_underruns());
+		STATUS("wave_buffers=2 wave_completion=pio-irq wave_prefetch_ready=%u wave_prefetch_hits=%u",
 			    wave_prefetch_ready, wave_prefetch_hits);
-		shell_print(shell, "backend=pio-wave protocol=%s rate=%u option=%u wave_pio=1 wave_sm=%d wave_dma=%d wave_words=%u wave_cycles=%llu",
+		STATUS("backend=pio-wave protocol=%s rate=%u option=%u wave_pio=1 wave_sm=%d wave_dma=%d wave_words=%u wave_cycles=%llu",
 			    wave_name(wave_config.kind), wave_config.rate, wave_config.option,
 			    wave_pio_sm(), wave_pio_dma(), (unsigned int)wave_pio_words(),
 			    (unsigned long long)wave_pio_cycles());
@@ -431,24 +493,27 @@ void generator_status(const struct shell *shell)
 		    wave_config.kind == WAVE_CAN || wave_config.kind == WAVE_PS2 ||
 		    wave_config.kind == WAVE_MICROWIRE || wave_config.kind == WAVE_SMBUS ||
 		    wave_config.kind == WAVE_CRSF || wave_config.kind == WAVE_JTAG || wave_config.kind == WAVE_SWD) {
-			shell_print(shell, "response=ignored open_drain_mask=%u internal_pullups=%s",
+			STATUS("response=ignored open_drain_mask=%u internal_pullups=%s",
 				    wave_open_drain_mask(&wave_config),
 				    wave_weak_pullups(&wave_config) ? "on" : "off");
 			if (wave_config.kind == WAVE_SWD) {
-				shell_print(shell, "swdio=push-pull-tristate receive=not-sampled");
+				STATUS("swdio=push-pull-tristate receive=not-sampled");
 			}
 		}
 	} else if (configured && mode == MODE_MODBUS) {
-		shell_print(shell, "backend=pio-modbus baud=%u format=8E1 crc=automatic silence_ms=%u tx=GP0 body_bytes=%u wire_bytes=%u",
+		STATUS("backend=pio-modbus baud=%u format=8E1 crc=automatic silence_ms=%u tx=GP0 body_bytes=%u wire_bytes=%u",
 			    modbus_baud, modbus_silence_ms(modbus_baud), (unsigned int)frame_size,
 			    frame_size ? (unsigned int)frame_size + 2 : 0);
 	}
 	if (configured && (mode == MODE_UART || mode == MODE_SPI || mode == MODE_MODBUS)) {
-		shell_print(shell, "backend=%s serial_pio=1 serial_sm=%d tx_dma=%d rx_dma=%d",
+		STATUS("backend=%s serial_pio=1 serial_sm=%d tx_dma=%d rx_dma=%d",
 			    mode == MODE_UART ? "pio-uart" : mode == MODE_SPI ? "pio-spi" : "pio-modbus", serial_pio_sm(),
 			    serial_pio_tx_dma(), serial_pio_rx_dma());
 	}
 	k_mutex_unlock(&state_lock);
+#undef STATUS
+	shell_fprintf(shell, SHELL_NORMAL, "%s", status_text);
+	k_mutex_unlock(&status_output_lock);
 }
 
 int generator_standalone_command(const struct shell *shell, size_t argc, char **argv)
@@ -902,6 +967,20 @@ static int cmd_modbus_frame(const struct shell *shell, size_t argc, char **argv)
 	return 0;
 }
 
+static int cmd_wave_chain(const struct shell *shell, size_t argc, char **argv)
+{
+	ARG_UNUSED(argc);
+	if (strcmp(argv[1], "on") && strcmp(argv[1], "off")) {
+		shell_error(shell, "Expected chain on|off"); return -EINVAL;
+	}
+	k_mutex_lock(&state_lock, K_FOREVER);
+	int error = running || updating ? -EBUSY : mode != MODE_WAVE ? -EACCES :
+		wave_pio_set_chain(!strcmp(argv[1], "on"));
+	k_mutex_unlock(&state_lock);
+	if (error) { shell_error(shell, "Wave chain change rejected: %d", error); return error; }
+	generator_status(shell); return 0;
+}
+
 static const struct shell_static_entry wave_entries[] = {
 	SHELL_CMD_ARG(config, NULL, "<protocol> <rate> <option>", cmd_wave_config, 4, 0),
 	SHELL_CMD_ARG(data, NULL, "<hex>, payload layout depends on protocol", wave_data, 2, 0),
@@ -910,6 +989,7 @@ static const struct shell_static_entry wave_entries[] = {
 	SHELL_CMD_ARG(stop, NULL, "Finish transaction and stop", cmd_stop, 1, 0),
 	SHELL_CMD_ARG(release, NULL, "Release protocol pins", cmd_release, 1, 0),
 	SHELL_CMD_ARG(status, NULL, "Show waveform configuration and counters", cmd_status, 1, 0),
+	SHELL_CMD_ARG(chain, NULL, "<on|off>, I2C-write hardware chaining, while stopped", cmd_wave_chain, 2, 0),
 	SHELL_SUBCMD_SET_END
 };
 const union shell_cmd_entry signals_wave_commands = {.entry = wave_entries};
@@ -1111,8 +1191,8 @@ static int cmd_counter_status(const struct shell *shell, size_t argc, char **arg
 	generator_status(shell);
 	k_mutex_lock(&state_lock, K_FOREVER);
 	bin2hex(frame, frame_size, text, sizeof(text));
-	shell_print(shell, "next_data=%s", text);
 	k_mutex_unlock(&state_lock);
+	shell_print(shell, "next_data=%s", text);
 	return 0;
 }
 

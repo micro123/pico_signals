@@ -254,7 +254,9 @@ data 为 **两字节大端 11 位值 0..2047**，不含 telemetry 和 checksum�
 
 ## 时序、停止和验证边界
 
-wave 使用 PIO1 的 4 条 EXEC/延时指令、一个状态机和一个 DMA 通道。
+wave 使用 PIO1 的 4 条 EXEC/延时指令和一个状态机，普通路径使用一个 DMA 通道；
+0.15.0 的 I²C-write 链式路径使用两个 DMA 通道，通道仍由 Zephyr 统一分配。
+该路径为实验实现；最终批量版本尚待实板验收，不能沿用早期逐帧试验镜像的测量结果作为其验证结论。
 0.14.0 使用两个各 20000 命令字的静态缓冲，每个 80000 字节，合计约 156.3 KiB。
 当前帧通过 DMA 发送时，CPU 可在另一缓冲构建下一帧，不改写 DMA 正在读取的缓冲。
 预构建只跨越无等待的流程指令；遇到正 WAIT、流程结束或预览扫描上限时回退到按需构建。
@@ -262,14 +264,20 @@ GPIO 电平切换由 PIO 执行，CPU 不逐边沿供数；GP3 只是帧标记�
 64 MHz PIO 目标时钟可能使用分数分频，各协议时长按周期取整，实际周期和边沿需测量。
 FIFO 供数不足或 DMA 故障导致报错停发，不算完整成功帧。
 
-单事务约 1 秒以内，stop 等本次完整事务完成后停止。无限输出由板端循环有限事务实现，
-因此事务之间存在 MCU 调度/编排间隔，不保证跨帧无缝。计数修改后若载荷越界，
+单事务约 1 秒以内。普通路径 stop 等本次完整事务完成后停止；I²C-write 链式路径还会
+排空当前批及已经交给硬件的一批后继。简单 SEND / STEP / JUMP 循环每批最多 16 帧，目标时长约 16 ms，
+单帧较长时仅一帧；有限次数严格限制排队数量。链式供数避免每帧 CPU 重装间隔，仍保留 I²C 的 STOP / 总线空闲，
+正 WAIT 会断开链。CPU 供数不及时报告欠载停发，不静默重发旧数据。其他路径的事务之间
+仍有 MCU 调度/编排间隔。计数修改后若载荷越界，
 下一次发送会拒绝/报错停止，不截断或静默限制数量。
 
 状态报告 `backend=pio-wave`、`protocol`、`rate`、`option`、`wave_sm`、`wave_dma`、
 `wave_words`、`wave_cycles`；后两项是最近一次启动帧的命令数和理论周期数，不能替代仪器读数。
 另有 `wave_buffers=2`、`wave_completion=pio-irq`、`wave_prefetch_ready` 和 `wave_prefetch_hits`，
 分别说明缓冲数量、完成通知方式、成功预构建数及匹配复用数；计数自本次启动累计。
+0.15.0 另有 `wave_chain=on|off`、`wave_dma2`、`wave_chain_links` 和 `wave_chain_underruns`，
+表示实际链式开关、第二 DMA、成功连接数及欠载累计数。停止时可用 `signals wave chain on|off` 切换；
+这不改变 JSON 协议、载荷或流程定义，重新上电恢复默认开启。
 Modbus 报告 `backend=pio-modbus`、实际载荷/线上长度、baud 和 silence_ms。
 I²C-write、1-Wire、CAN 另报告 `response=ignored`，其中 `open_drain_mask`
 说明实际开漏引脚，`internal_pullups` 说明是否启用弱上拉。
