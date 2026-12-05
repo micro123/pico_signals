@@ -272,7 +272,8 @@ FIFO 供数不足或 DMA 故障导致报错停发，不算完整成功帧。
 下一次发送会拒绝/报错停止，不截断或静默限制数量。
 
 状态报告 `backend=pio-wave`、`protocol`、`rate`、`option`、`wave_sm`、`wave_dma`、
-`wave_words`、`wave_cycles`；后两项是最近一次启动帧的命令数和理论周期数，不能替代仪器读数。
+`wave_words`、`wave_cycles`；后两项是最近一次启动缓冲的命令数和理论周期数，
+批量链式路径描述整批，不能替代仪器读数。
 另有 `wave_buffers=2`、`wave_completion=pio-irq`、`wave_prefetch_ready` 和 `wave_prefetch_hits`，
 分别说明缓冲数量、完成通知方式、成功预构建数及匹配复用数；计数自本次启动累计。
 0.15.0 另有 `wave_chain=on|off`、`wave_dma2`、`wave_chain_links` 和 `wave_chain_underruns`，

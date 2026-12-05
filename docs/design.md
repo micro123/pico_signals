@@ -68,6 +68,8 @@ SPI/I²C 从机模拟需要处理对端请求和应答，不属于首个发送�
 
 ## USB 控制与升级复用
 
+当前接口的完整命令索引、报文格式和客户端恢复规则见 [设备控制与通信协议](communication.md)。
+
 单 CDC 使用 Zephyr Shell 承载文本控制命令，通过 `CONFIG_MCUMGR_TRANSPORT_SHELL` 接收带串行封装的 SMP 升级数据。
 Shell 负责输入分流，不另注册一个直接竞争同一 CDC 接收回调的解析器。
 使用原始二进制 SMP transport 时不能混入文本 Shell 或日志，因此本方案不在共享 CDC 上采用 raw UART SMP。

@@ -736,3 +736,13 @@ USB 上传 12.17 s、46.0 KiB/s、281 请求、0 重试，重启重连 18.80 s�
 最终界面离线回读回归通过，覆盖 29 种协议、当前载荷、跨协议草稿保留、失败保留编辑内容、
 JSON 导出和紧凑 / 深色界面，记录为 `build/chain-qt-readback-continued.log`。
 发布文件 SHA256SUMS 再校验通过；GUI 已重新打开并保持未连接，未恢复或更改板端输出。
+
+## 通信协议文档补充（2026-12-05）
+
+新增 `docs/communication.md`，以应用 0.15.0 的命令 handlers、Python 客户端及工作区 Zephyr 4.5
+MCUmgr 实现为依据，集中说明连接 / DTR、Shell 命令与状态、流程下载、SMP 头 / 串行封装、
+采集 CBOR / RAW / RLE / CRC、连续 ACK / 覆盖缺口、升级和超时恢复。
+README、设计、流程、采集、GUI 文档增加入口；纠正旧停止说明和批量 wave 统计的单位。
+101 项现有单元测试通过（`build/communication-host-tests.log`）；两组文档中的 SMP / USB
+向量与现有编码器逐字节一致，本地链接和代码块围栏检查通过。
+本次只改文档，没有修改固件、上位机行为、设备配置或进行新的实板验收。

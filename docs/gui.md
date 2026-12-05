@@ -1,5 +1,7 @@
 # PyQt6 上位机
 
+上位机使用的命令、SMP 数据格式和异常恢复规则见 [设备控制与通信协议](communication.md)。
+
 当前桌面程序已从 GTK4 重写为 **PyQt6 / Qt6**。协议配置、流程编译、USB CDC 通信、
 MCUboot 升级和采集文件格式复用既有 Python 实现，界面不依赖 GTK。
 当前在 Linux 验证，代码与启动入口适用于 Windows / Linux；Windows 和 macOS 的实际安装、串口与硬件验收尚未完成。
